@@ -10,6 +10,19 @@ import { env } from 'cloudflare:workers'
 import { Spiceflow } from 'spiceflow'
 import { Head } from 'spiceflow/react'
 import { getAuth, getDb } from './db.ts'
+import {
+  buildChooserActionUrl,
+  buildProviderCallbackUrl,
+  chooseSignInView,
+  getConfiguredProviders,
+  isSameOrigin,
+  resolveConfiguredProvider,
+  shouldUseDirectGoogleFlow,
+  stripLocalQueryParams,
+  type ProviderDefinition,
+  type ProviderId,
+  type SignInRoute,
+} from './auth-providers.ts'
 import { ConsentButtons } from './components/consent-buttons.tsx'
 import { SigilloLogo } from 'sigillo-app/src/components/logo.tsx'
 
@@ -99,7 +112,7 @@ function ConsentScreen({
             href={switchAccountUrl}
             className="font-medium text-foreground underline underline-offset-4 hover:no-underline"
           >
-            Sign in with a different Google account
+            Sign in with a different account
           </a>
         </p>
       </section>
@@ -189,18 +202,71 @@ async function resolvePostLogoutRedirect(args: {
   return allowed ? requestedUrl.toString() : fallback
 }
 
-// Starts the Google sign-in redirect. Uses returnHeaders so we get both the
-// redirect URL and the Set-Cookie headers (state cookie for CSRF). A bare
-// Response.redirect() drops those cookies → state_mismatch on the callback.
-async function startGoogleSignIn(request: Request, callbackUrl: URL) {
+// Provider chooser rendered by /sign-in and /select-account when more than one
+// identity provider is configured. It is a plain HTML form so it works before
+// any client JavaScript loads, and it posts only an allowlisted provider id.
+function ProviderChooser({
+  action,
+  providers,
+  title,
+  description,
+}: {
+  action: string
+  providers: ProviderDefinition[]
+  title: string
+  description: string
+}) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 sm:px-6">
+      <section className="w-full max-w-sm" aria-labelledby="provider-chooser-title">
+        <div className="flex flex-col gap-1.5">
+          <SigilloLogo className="h-[36px] w-auto" />
+          <h1
+            id="provider-chooser-title"
+            className="text-2xl font-semibold tracking-[-0.02em] text-foreground"
+          >
+            {title}
+          </h1>
+        </div>
+
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">{description}</p>
+
+        <form method="post" action={action} className="mt-6">
+          <fieldset>
+            <legend className="sr-only">Choose a sign-in provider</legend>
+            <div className="flex flex-col gap-2.5">
+              {providers.map((provider) => (
+                <button
+                  key={provider.id}
+                  type="submit"
+                  name="provider"
+                  value={provider.id}
+                  className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  Continue with {provider.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+// Starts a sign-in redirect for an allowlisted provider. Uses returnHeaders so
+// we get both the redirect URL and the Set-Cookie headers (state + PKCE cookies
+// for CSRF). A bare Response.redirect() drops those cookies → state_mismatch on
+// the callback.
+async function startProviderSignIn(request: Request, provider: ProviderId, callbackUrl: URL) {
   const auth = getAuth()
   const { headers: responseHeaders, response } = await auth.api.signInSocial({
-    body: { provider: 'google', callbackURL: callbackUrl.href },
+    body: { provider, callbackURL: callbackUrl.href },
     headers: request.headers,
     returnHeaders: true,
   })
   if (!response?.url) {
-    return new Response('Failed to initiate Google sign-in', { status: 500 })
+    return new Response(`Failed to initiate ${provider} sign-in`, { status: 500 })
   }
   const redirect = new Response(null, { status: 302, headers: { Location: response.url } })
   // Forward all Set-Cookie headers from BetterAuth (state cookie for CSRF).
@@ -209,6 +275,40 @@ async function startGoogleSignIn(request: Request, callbackUrl: URL) {
     redirect.headers.append('Set-Cookie', cookie)
   }
   return redirect
+}
+
+// Shared POST handler for both chooser routes. It requires an exact same-origin
+// Origin (forms send it on POST), accepts only a configured provider id from
+// FormData, and rebuilds the callback URL from the known route plus the original
+// OAuth query. No caller-supplied callback value is ever trusted.
+async function handleProviderChoice(request: Request, route: SignInRoute) {
+  const url = new URL(request.url)
+  if (!isSameOrigin(request.headers.get('Origin'), url.origin)) {
+    return new Response('Forbidden', { status: 403 })
+  }
+
+  let formData: FormData
+  try {
+    formData = await request.formData()
+  } catch {
+    return new Response('Bad Request', { status: 400 })
+  }
+
+  const rawProvider = formData.get('provider')
+  const provider = resolveConfiguredProvider(
+    typeof rawProvider === 'string' ? rawProvider : null,
+    env,
+  )
+  if (!provider) {
+    return new Response('Unknown or unconfigured provider', { status: 400 })
+  }
+
+  const callbackUrl = buildProviderCallbackUrl({
+    route,
+    origin: url.origin,
+    oauthQuery: url.searchParams,
+  })
+  return startProviderSignIn(request, provider, callbackUrl)
 }
 
 export const app = new Spiceflow()
@@ -243,46 +343,76 @@ export const app = new Spiceflow()
     )
   })
 
-  // ── Login redirect ─────────────────────────────────────────────
-  // BetterAuth oauthProvider redirects here when user is not logged in.
-  // Instead of showing a button, redirect straight to Google via the
-  // type-safe BetterAuth API — now runs directly in the worker.
+  // ── Sign-in ───────────────────────────────────────────────────
+  // BetterAuth oauthProvider redirects here when there is no session. While
+  // Google is the only configured provider this keeps the historical direct
+  // redirect. When GitHub is also enabled it renders a provider chooser.
   //
-  // Important: after Google redirects back here, this route must detect the
-  // freshly created provider session and resume the original OAuth authorize
-  // request. Otherwise it would immediately start another Google sign-in and
-  // loop forever between /sign-in and accounts.google.com.
+  // Important: after the provider redirects back here, this route must detect
+  // the freshly created provider session and resume the original OAuth
+  // authorize request. Otherwise it would start another sign-in and loop
+  // forever between /sign-in and the identity provider.
   //
-  // ?switch=1 forces a new Google sign-in even with an active provider
-  // session (used by the "different account" link on the consent screen).
-  // Google shows the account picker because prompt=select_account is set on
-  // the social provider. The param is stripped from the callback URL so the
-  // post-Google redirect takes the normal session shortcut instead of
-  // looping back to Google.
+  // ?switch=1 forces a new sign-in even with an active provider session (used
+  // by the "different account" link on the consent screen). The local flag is
+  // stripped before the OAuth params are forwarded, so the post-sign-in
+  // redirect takes the normal session shortcut.
   //
   // LESSON — the resumed authorize query must also drop select_account.
-  // Landing here at all means the user just went through Google's account
-  // picker, so the prompt is already satisfied. Leaving it in made authorize
-  // see `session + prompt=select_account`, bounce to /select-account, and send
-  // the user to Google's picker a SECOND time before finally completing. Not
-  // an infinite loop, just two identical account pickers back to back, which
+  // Landing here at all means the user just went through an account picker, so
+  // the prompt is already satisfied. Leaving it in made authorize see
+  // `session + prompt=select_account`, bounce to /select-account, and send the
+  // user to the picker a SECOND time before finally completing. Not an
+  // infinite loop, just two identical account pickers back to back, which
   // reads like a bug. Stripping it is exactly what the plugin's own
   // /oauth2/continue does once an account has been selected.
-  .get('/sign-in', async ({ request }) => {
+  .page('/sign-in', async ({ request }) => {
     const currentUrl = new URL(request.url)
     const switchAccount = currentUrl.searchParams.get('switch') === '1'
-    currentUrl.searchParams.delete('switch')
+    const oauthQuery = stripLocalQueryParams('/sign-in', currentUrl.searchParams)
     const auth = getAuth()
     const session = await auth.api.getSession({ headers: request.headers })
-    if (session && !switchAccount) {
+    const configured = getConfiguredProviders(env)
+    const view = chooseSignInView({
+      hasSession: Boolean(session),
+      switchAccount,
+      configured: configured.map((provider) => provider.id),
+    })
+
+    if (view === 'resume') {
       const authorizeUrl = new URL('/api/auth/oauth2/authorize', currentUrl.origin)
-      authorizeUrl.search = currentUrl.search
+      authorizeUrl.search = oauthQuery.toString()
       removePrompt(authorizeUrl.searchParams, 'select_account')
       return Response.redirect(authorizeUrl.toString(), 302)
     }
 
-    return startGoogleSignIn(request, currentUrl)
+    const callbackUrl = buildProviderCallbackUrl({
+      route: '/sign-in',
+      origin: currentUrl.origin,
+      oauthQuery,
+    })
+    if (view === 'direct-google') {
+      return startProviderSignIn(request, 'google', callbackUrl)
+    }
+
+    const action = buildChooserActionUrl({
+      route: '/sign-in',
+      origin: currentUrl.origin,
+      oauthQuery,
+    })
+    return (
+      <ProviderChooser
+        action={`${action.pathname}${action.search}`}
+        providers={configured}
+        title="Sign in to continue"
+        description="Choose the account you want to use to sign in to Sigillo."
+      />
+    )
   })
+  // POST validates the Origin header and provider allowlist. It never reads a
+  // callback/redirect value from the form; the callback is rebuilt from this
+  // route and the original OAuth query.
+  .post('/sign-in', async ({ request }) => handleProviderChoice(request, '/sign-in'))
 
   // ── Federated sign-out ─────────────────────────────────────────
   // Apps redirect here as the last step of their own sign-out so the provider
@@ -334,8 +464,8 @@ export const app = new Spiceflow()
   // oauthProvider redirects here when a client sends prompt=select_account,
   // because selectAccount.page points at this route. Two steps:
   //
-  //   1. no ?selected  → restart Google sign-in so the account picker shows.
-  //      The Google callback comes back here with ?selected=1.
+  //   1. no ?selected  → start the chosen provider's sign-in so its account
+  //      picker shows. The provider callback comes back here with ?selected=1.
   //   2. ?selected=1   → call /oauth2/continue with selected: true. That
   //      strips prompt=select_account from the stored authorize query and
   //      resumes the flow. Redirecting straight back to /oauth2/authorize
@@ -343,15 +473,16 @@ export const app = new Spiceflow()
   //
   // The signed authorize params ride along in the query string and are
   // handed back to BetterAuth as oauth_query; only `selected` is stripped,
-  // so the signature still verifies.
+  // so the signature still verifies. POST strips any incoming `selected` and
+  // only buildProviderCallbackUrl adds the marker to the provider callback, so
+  // a submitted form can never be mistaken for a completed selection.
   //
   // LESSON — `request` and `asResponse: false` are BOTH mandatory here.
   // See the comment on the /consent route below for the full explanation.
-  .get('/select-account', async ({ request }) => {
+  .page('/select-account', async ({ request }) => {
     const url = new URL(request.url)
-    const oauthQuery = new URLSearchParams(url.search)
-    const selected = oauthQuery.get('selected') === '1'
-    oauthQuery.delete('selected')
+    const oauthQuery = stripLocalQueryParams('/select-account', url.searchParams)
+    const selected = url.searchParams.get('selected') === '1'
 
     if (selected) {
       const auth = getAuth()
@@ -366,11 +497,33 @@ export const app = new Spiceflow()
       return Response.redirect(new URL(result.url, url.origin).toString(), 302)
     }
 
-    const callbackUrl = new URL('/select-account', url.origin)
-    callbackUrl.search = oauthQuery.toString()
-    callbackUrl.searchParams.set('selected', '1')
-    return startGoogleSignIn(request, callbackUrl)
+    const configured = getConfiguredProviders(env)
+    const callbackUrl = buildProviderCallbackUrl({
+      route: '/select-account',
+      origin: url.origin,
+      oauthQuery,
+    })
+    if (shouldUseDirectGoogleFlow(configured.map((provider) => provider.id))) {
+      return startProviderSignIn(request, 'google', callbackUrl)
+    }
+
+    const action = buildChooserActionUrl({
+      route: '/select-account',
+      origin: url.origin,
+      oauthQuery,
+    })
+    return (
+      <ProviderChooser
+        action={`${action.pathname}${action.search}`}
+        providers={configured}
+        title="Choose an account"
+        description="Sign in with a different account to continue to Sigillo."
+      />
+    )
   })
+  .post('/select-account', async ({ request }) =>
+    handleProviderChoice(request, '/select-account'),
+  )
 
   // LESSON — every direct `auth.api.oauth2*` call that resumes the authorize
   // flow needs THREE fields, and omitting either of the last two fails in a

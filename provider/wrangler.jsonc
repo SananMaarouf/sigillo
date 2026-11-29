@@ -9,6 +9,10 @@
   "placement": {
     "mode": "smart",
   },
+  // No `secrets.required` here or in preview. Wrangler filters `.dev.vars` to
+  // the required key list when one is present, which would block Google-only
+  // deployments and hide the optional GitHub bindings locally. Deploy secrets
+  // separately as Worker bindings with `wrangler secret put`.
   // Fresh Worker: no Durable Object classes exist, so no migrations are needed.
   // The legacy AuthStore DO migration tags were removed with the old data.
   "d1_databases": [
@@ -21,9 +25,6 @@
   ],
   "vars": {
     "BETTER_AUTH_URL": "https://auth.sanan.no",
-  },
-  "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
   },
   "routes": [
     { "pattern": "auth.sanan.no", "custom_domain": true, "zone_name": "sanan.no" },
@@ -41,9 +42,6 @@
       ],
       "vars": {
         "BETTER_AUTH_URL": "https://auth-preview.sanan.no",
-      },
-      "secrets": {
-        "required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
       },
       "routes": [
         { "pattern": "auth-preview.sanan.no", "custom_domain": true, "zone_name": "sanan.no" },
