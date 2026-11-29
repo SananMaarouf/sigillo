@@ -1,7 +1,8 @@
 {
-  // Fork-specific deployment: sanan.no. Keep names/D1s distinct from upstream
-  // sigillo-app so no upstream Worker or database can be targeted by accident.
-  "name": "sanan-sigillo-app",
+  // Fork-specific deployment: sanan.no. The Worker name intentionally matches
+  // upstream sigillo-app, but the D1 names, IDs and routes below are
+  // fork-specific so no upstream database or domain is targeted by accident.
+  "name": "sigillo-app",
   "compatibility_date": "2026-04-16",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/app.tsx",
@@ -20,9 +21,7 @@
     {
       "binding": "DB",
       "database_name": "sanan-sigillo-app-db",
-      // PLACEHOLDER — the orchestrator must create this D1 and replace the
-      // value with its real database_id. Never point this at an existing database.
-      "database_id": "PLACEHOLDER_sanan-sigillo-app-db",
+      "database_id": "17dddada-10ab-41d9-85eb-f37f6d8de455",
       "migrations_dir": "../db/drizzle-app",
     },
   ],

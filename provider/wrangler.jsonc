@@ -1,7 +1,8 @@
 {
-  // Fork-specific deployment: sanan.no. Keep names/D1s distinct from upstream
-  // sigillo-provider so no upstream Worker or database can be targeted by accident.
-  "name": "sanan-sigillo-auth",
+  // Fork-specific deployment: sanan.no. The Worker name differs from upstream
+  // sigillo-provider, and the D1 names, IDs and routes below are fork-specific
+  // so no upstream database or domain is targeted by accident.
+  "name": "sigillo-auth",
   "compatibility_date": "2026-04-16",
   "compatibility_flags": ["nodejs_compat"],
   "main": "spiceflow/cloudflare-entrypoint",
@@ -14,9 +15,7 @@
     {
       "binding": "DB",
       "database_name": "sanan-sigillo-auth-db",
-      // PLACEHOLDER - the orchestrator must create this D1 and replace the
-      // value with its real database_id. Never point this at an existing database.
-      "database_id": "REPLACE_WITH_sanan-sigillo-auth-db_ID",
+      "database_id": "ec695793-f773-4cc2-88ad-ce89cd9c7600",
       "migrations_dir": "./drizzle",
     },
   ],
