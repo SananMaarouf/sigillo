@@ -3,11 +3,10 @@
 // Runtime types generated with workerd@1.20260714.1 2026-04-16 nodejs_compat
 interface __BaseEnv_Env {
 	DB: D1Database;
-	PROVIDER_URL: "https://auth.preview.sigillo.dev" | "https://auth.sigillo.dev";
-	STRADA_PROJECT_ID: "01KYG3WH29HF243E8YGAHVHH52";
-	STRADA_ENVIRONMENT: "preview" | "production";
+	PROVIDER_URL: "https://auth-preview.sanan.no" | "https://auth.sanan.no";
+	STRADA_PROJECT_ID: "";
+	STRADA_ENVIRONMENT: "";
 	BETTER_AUTH_SECRET: string;
-	STRADA_TOKEN: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -15,11 +14,10 @@ declare namespace Cloudflare {
 	}
 	interface PreviewEnv {
 		DB: D1Database;
-		PROVIDER_URL: "https://auth.preview.sigillo.dev";
-		STRADA_PROJECT_ID: "01KYG3WH29HF243E8YGAHVHH52";
-		STRADA_ENVIRONMENT: "preview";
+		PROVIDER_URL: "https://auth-preview.sanan.no";
+		STRADA_PROJECT_ID: "";
+		STRADA_ENVIRONMENT: "";
 		BETTER_AUTH_SECRET: string;
-		STRADA_TOKEN: string;
 	}
 	interface Env extends __BaseEnv_Env {}
 }
@@ -28,7 +26,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PROVIDER_URL" | "STRADA_PROJECT_ID" | "STRADA_ENVIRONMENT" | "BETTER_AUTH_SECRET" | "STRADA_TOKEN">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PROVIDER_URL" | "STRADA_PROJECT_ID" | "STRADA_ENVIRONMENT" | "BETTER_AUTH_SECRET">> {}
 }
 
 // Begin runtime types
