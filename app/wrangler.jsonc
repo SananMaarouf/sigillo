@@ -1,13 +1,13 @@
 {
+  // Fork-specific deployment: sanan.no. The Worker name intentionally matches
+  // upstream sigillo-app, but the D1 names, IDs and routes below are
+  // fork-specific so no upstream database or domain is targeted by accident.
   "name": "sigillo-app",
   "compatibility_date": "2026-04-16",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/app.tsx",
-  // DO → D1 migration: delete the old SecretsStore DO class
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["SecretsStore"] },
-    { "tag": "v2", "deleted_classes": ["SecretsStore"] },
-  ],
+  // Fresh Worker: no Durable Object classes exist, so no migrations are needed.
+  // The legacy SecretsStore DO migration tags were removed with the old data.
   "placement": {
     "mode": "smart",
   },
@@ -20,55 +20,56 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "sigillo-app-db",
-      "database_id": "d8470d94-d394-40e1-88c0-799d17530d15",
+      "database_name": "sanan-sigillo-app-db",
+      "database_id": "17dddada-10ab-41d9-85eb-f37f6d8de455",
       "migrations_dir": "../db/drizzle-app",
     },
   ],
   "vars": {
-    "PROVIDER_URL": "https://auth.sigillo.dev",
-    // Strada observability (strada.sh). Only set on our own deployments —
-    // self-hosted instances never get these bindings, so their telemetry
-    // stays off entirely (server and browser init are both runtime-gated).
-    "STRADA_PROJECT_ID": "01KYG3WH29HF243E8YGAHVHH52",
-    "STRADA_ENVIRONMENT": "production",
+    "PROVIDER_URL": "https://auth.sanan.no",
+    // Strada observability (strada.sh). Empty on purpose: this fork has no
+    // upstream Strada project. Set your own project id/environment (and the
+    // STRADA_TOKEN secret) only if you intentionally want telemetry.
+    // A blank project id keeps both server and browser telemetry off.
+    "STRADA_PROJECT_ID": "",
+    "STRADA_ENVIRONMENT": "",
   },
   "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "STRADA_TOKEN"],
+    // STRADA_TOKEN is not required: it is only needed if you configure your
+    // own STRADA_PROJECT_ID above.
+    "required": ["BETTER_AUTH_SECRET"],
   },
   "routes": [
     {
-      "pattern": "sigillo.dev",
+      "pattern": "secrets.sanan.no",
       "custom_domain": true,
+      "zone_name": "sanan.no",
     },
   ],
   "env": {
     "preview": {
-      "name": "sigillo-app-preview",
-      "migrations": [
-        { "tag": "v1", "new_sqlite_classes": ["SecretsStore"] },
-        { "tag": "v2", "deleted_classes": ["SecretsStore"] },
-      ],
+      "name": "sanan-sigillo-app-preview",
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "sigillo-app-preview-db",
-          "database_id": "73a6309b-4678-4b43-886b-41282ff0ec3a",
+          "database_name": "sanan-sigillo-app-preview-db",
+          "database_id": "5545b953-ef49-482b-a3a7-ff9f67483815",
           "migrations_dir": "../db/drizzle-app",
         },
       ],
       "vars": {
-        "PROVIDER_URL": "https://auth.preview.sigillo.dev",
-        "STRADA_PROJECT_ID": "01KYG3WH29HF243E8YGAHVHH52",
-        "STRADA_ENVIRONMENT": "preview",
+        "PROVIDER_URL": "https://auth-preview.sanan.no",
+        "STRADA_PROJECT_ID": "",
+        "STRADA_ENVIRONMENT": "",
       },
       "secrets": {
-        "required": ["BETTER_AUTH_SECRET", "STRADA_TOKEN"],
+        "required": ["BETTER_AUTH_SECRET"],
       },
       "routes": [
         {
-          "pattern": "preview.sigillo.dev",
+          "pattern": "secrets-preview.sanan.no",
           "custom_domain": true,
+          "zone_name": "sanan.no",
         },
       ],
     },

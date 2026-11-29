@@ -4,14 +4,14 @@
 declare namespace Cloudflare {
 	interface PreviewEnv {
 		DB: D1Database;
-		BETTER_AUTH_URL: "https://auth.preview.sigillo.dev";
+		BETTER_AUTH_URL: "https://auth-preview.sanan.no";
 		BETTER_AUTH_SECRET: string;
 		GOOGLE_CLIENT_ID: string;
 		GOOGLE_CLIENT_SECRET: string;
 	}
 	interface Env {
 		DB: D1Database;
-		BETTER_AUTH_URL: "https://auth.preview.sigillo.dev" | "https://auth.sigillo.dev";
+		BETTER_AUTH_URL: "https://auth-preview.sanan.no" | "https://auth.sanan.no";
 		BETTER_AUTH_SECRET: string;
 		GOOGLE_CLIENT_ID: string;
 		GOOGLE_CLIENT_SECRET: string;
