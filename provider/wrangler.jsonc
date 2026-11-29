@@ -9,7 +9,7 @@
   "placement": {
     "mode": "smart",
   },
-  // No `secrets.required` here or in preview. Wrangler filters `.dev.vars` to
+  // No `secrets.required` on purpose. Wrangler filters `.dev.vars` to
   // the required key list when one is present, which would block Google-only
   // deployments and hide the optional GitHub bindings locally. Deploy secrets
   // separately as Worker bindings with `wrangler secret put`.
@@ -29,23 +29,9 @@
   "routes": [
     { "pattern": "auth.sanan.no", "custom_domain": true, "zone_name": "sanan.no" },
   ],
-  "env": {
-    "preview": {
-      "name": "sanan-sigillo-auth-preview",
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "sanan-sigillo-auth-preview-db",
-          "database_id": "8a110023-fe34-4502-bc36-cb5200454d8e",
-          "migrations_dir": "./drizzle",
-        },
-      ],
-      "vars": {
-        "BETTER_AUTH_URL": "https://auth-preview.sanan.no",
-      },
-      "routes": [
-        { "pattern": "auth-preview.sanan.no", "custom_domain": true, "zone_name": "sanan.no" },
-      ],
-    },
-  },
+  // Deliberately empty and explicit: with Wrangler's env normalization an
+  // explicit empty `env` makes an unknown `--env` value (e.g. `--env preview`)
+  // fail instead of silently deploying the top-level production config. If the
+  // key were omitted, Wrangler only warns and invents a fake environment.
+  "env": {},
 }
