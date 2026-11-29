@@ -5,16 +5,10 @@ declare namespace Cloudflare {
 	interface PreviewEnv {
 		DB: D1Database;
 		BETTER_AUTH_URL: "https://auth-preview.sanan.no";
-		BETTER_AUTH_SECRET: string;
-		GOOGLE_CLIENT_ID: string;
-		GOOGLE_CLIENT_SECRET: string;
 	}
 	interface Env {
 		DB: D1Database;
 		BETTER_AUTH_URL: "https://auth-preview.sanan.no" | "https://auth.sanan.no";
-		BETTER_AUTH_SECRET: string;
-		GOOGLE_CLIENT_ID: string;
-		GOOGLE_CLIENT_SECRET: string;
 	}
 }
 interface Env extends Cloudflare.Env {}
@@ -22,7 +16,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "BETTER_AUTH_URL" | "BETTER_AUTH_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "BETTER_AUTH_URL">> {}
 }
 
 // Begin runtime types

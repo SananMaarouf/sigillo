@@ -13,6 +13,7 @@ import { betterAuth } from 'better-auth/minimal'
 import { jwt } from 'better-auth/plugins'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
+import { getProviderCredentials } from './auth-providers.ts'
 
 // ── Drizzle client via D1 ───────────────────────────────────────────
 
@@ -52,6 +53,11 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export function getAuth() {
   const db = getDb()
+  // Google stays the always-expected provider. GitHub is optional at runtime:
+  // it only appears when both bindings are non-empty, so the same enable check
+  // drives BetterAuth and the sign-in UI.
+  const google = getProviderCredentials(env, 'google')
+  const github = getProviderCredentials(env, 'github')
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
@@ -63,11 +69,15 @@ export function getAuth() {
       },
     },
     socialProviders: {
-      google: {
-        clientId: env.GOOGLE_CLIENT_ID,
-        clientSecret: env.GOOGLE_CLIENT_SECRET,
-        prompt: 'select_account',
-      },
+      ...(google
+        ? {
+            google: {
+              ...google,
+              prompt: 'select_account',
+            },
+          }
+        : {}),
+      ...(github ? { github: { ...github, prompt: 'select_account' } } : {}),
     },
     plugins: [
       jwt(),

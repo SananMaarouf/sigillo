@@ -8,6 +8,7 @@
     "dev": "pnpm db:migrate:local && vite dev --port 5432",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
     "types": "wrangler types",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts && tsx ../db/scripts/flatten-migrations.ts ./drizzle",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
